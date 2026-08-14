@@ -1,5 +1,5 @@
-from datetime import datetime, timezone
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, String
+from datetime import date, datetime, timezone
+from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .database import Base
 
@@ -84,3 +84,12 @@ class OvertimeRecord(Base):
     approved_by: Mapped[int | None] = mapped_column(ForeignKey("support_users.id"), nullable=True)
     worker: Mapped[Worker] = relationship()
     approver: Mapped[SupportUser | None] = relationship()
+
+class DowntimeSlip(Base):
+    __tablename__ = "downtime_slips"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    worker_name: Mapped[str] = mapped_column(String)
+    slip_date: Mapped[date] = mapped_column(Date)
+    reasons: Mapped[str] = mapped_column(Text)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    submitted_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)

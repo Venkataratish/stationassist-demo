@@ -43,3 +43,12 @@ def test_overtime_approval():
             approved=client.post(f"/api/overtime/{pending['id']}/approve",json={"user_id":4})
             assert approved.status_code==200
             assert approved.json()["status"]=="APPROVED"
+
+def test_downtime_slip_submission():
+    with TestClient(app) as client:
+        created=client.post("/api/downtime-slips",json={"worker_name":"John Smith","slip_date":"2026-08-14","reasons":["Station change","Waiting for books"],"notes":"Moved from A12-04"})
+        assert created.status_code==201
+        assert created.json()["reasons"]==["Station change","Waiting for books"]
+        slips=client.get("/api/downtime-slips")
+        assert slips.status_code==200
+        assert any(s["id"]==created.json()["id"] for s in slips.json())

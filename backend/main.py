@@ -10,8 +10,8 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select, update, func
 from sqlalchemy.orm import Session, joinedload
 from .database import Base, engine, SessionLocal
-from .models import Station, Worker, BookJob, SupportUser, SupportRequest, StationAssignment, OvertimeRecord, utc_now
-from .schemas import ScanIn, AcceptIn, AssignmentIn, OvertimeActionIn
+from .models import Station, Worker, BookJob, SupportUser, SupportRequest, StationAssignment, OvertimeRecord, DowntimeSlip, utc_now
+from .schemas import ScanIn, AcceptIn, AssignmentIn, OvertimeActionIn, DowntimeSlipIn
 from .seed import seed
 
 class Hub:
@@ -38,6 +38,9 @@ def serialize_assignment(a):
 
 def serialize_overtime(o):
     return {"id":o.id,"worker":{"id":o.worker.id,"name":o.worker.name,"employee_id":o.worker.employee_id},"shift":o.shift,"regular_hours":o.regular_hours,"overtime_hours":o.overtime_hours,"reason":o.reason,"status":o.status,"approved_by":{"id":o.approver.id,"name":o.approver.name} if o.approver else None}
+
+def serialize_downtime(s):
+    return {"id":s.id,"worker_name":s.worker_name,"slip_date":s.slip_date.isoformat(),"reasons":s.reasons.split("|") if s.reasons else [],"notes":s.notes,"submitted_at":s.submitted_at.isoformat()+"Z"}
 
 def expire(db):
     changed=db.execute(update(SupportRequest).where(SupportRequest.status.in_(["PENDING","ASSIGNED","IN_PROGRESS"]),SupportRequest.deadline_at<=utc_now()).values(status="EXPIRED")).rowcount
@@ -169,6 +172,19 @@ async def approve_overtime(id:int,body:OvertimeActionIn,db:Session=Depends(get_d
     changed=db.execute(update(OvertimeRecord).where(OvertimeRecord.id==id,OvertimeRecord.status.in_(["PROJECTED","PENDING_APPROVAL"])).values(status="APPROVED",approved_by=lead.id)).rowcount
     if not changed: raise HTTPException(409,"Overtime is already finalized")
     db.commit(); record=db.scalar(select(OvertimeRecord).where(OvertimeRecord.id==id).options(joinedload(OvertimeRecord.worker),joinedload(OvertimeRecord.approver))); data=serialize_overtime(record); await hub.broadcast({"type":"overtime_updated","overtime":data}); return data
+
+@app.get("/api/downtime-slips")
+def downtime_slips(db:Session=Depends(get_db)):
+    return [serialize_downtime(s) for s in db.scalars(select(DowntimeSlip).order_by(DowntimeSlip.submitted_at.desc()))]
+
+@app.post("/api/downtime-slips",status_code=201)
+async def create_downtime_slip(body:DowntimeSlipIn,db:Session=Depends(get_db)):
+    allowed={"Station change","Blue paper issue","Meeting","Waiting for books","Equipment issue","End of shift","Other"}
+    reasons=list(dict.fromkeys(body.reasons))
+    if any(reason not in allowed for reason in reasons): raise HTTPException(400,"Choose a valid downtime reason")
+    slip=DowntimeSlip(worker_name=body.worker_name.strip(),slip_date=body.slip_date,reasons="|".join(reasons),notes=body.notes.strip())
+    db.add(slip); db.commit(); db.refresh(slip); data=serialize_downtime(slip)
+    await hub.broadcast({"type":"downtime_created","downtime":data}); return data
 
 @app.get("/api/analytics")
 def analytics(db:Session=Depends(get_db)):
