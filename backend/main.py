@@ -136,7 +136,18 @@ async def websocket(ws:WebSocket):
 
 frontend=Path(__file__).resolve().parents[1]/"frontend"/"dist"
 if frontend.exists():
+    assets = frontend / "assets"
+    if assets.exists():
+        app.mount("/assets", StaticFiles(directory=assets), name="frontend-assets")
+
+    @app.get("/", include_in_schema=False)
+    def frontend_home():
+        return FileResponse(frontend / "index.html")
+
     @app.get("/scan/{code}", include_in_schema=False)
     def scan_page(code: str):
         return FileResponse(frontend / "index.html")
-    app.mount("/",StaticFiles(directory=frontend,html=True),name="frontend")
+
+    @app.get("/{frontend_path:path}", include_in_schema=False)
+    def frontend_fallback(frontend_path: str):
+        return FileResponse(frontend / "index.html")
