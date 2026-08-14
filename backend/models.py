@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, DateTime, ForeignKey, String
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .database import Base
 
@@ -59,3 +59,28 @@ class SupportRequest(Base):
     worker: Mapped[Worker] = relationship()
     book_job: Mapped[BookJob] = relationship()
     assignee: Mapped[SupportUser | None] = relationship()
+
+class StationAssignment(Base):
+    __tablename__ = "station_assignments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    station_id: Mapped[int] = mapped_column(ForeignKey("stations.id"), index=True)
+    worker_id: Mapped[int] = mapped_column(ForeignKey("workers.id"), index=True)
+    assigned_by: Mapped[int] = mapped_column(ForeignKey("support_users.id"))
+    assigned_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+    status: Mapped[str] = mapped_column(String, default="ACTIVE", index=True)
+    station: Mapped[Station] = relationship()
+    worker: Mapped[Worker] = relationship()
+    assigner: Mapped[SupportUser] = relationship()
+
+class OvertimeRecord(Base):
+    __tablename__ = "overtime_records"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    worker_id: Mapped[int] = mapped_column(ForeignKey("workers.id"))
+    shift: Mapped[str] = mapped_column(String)
+    regular_hours: Mapped[float] = mapped_column(Float, default=8.0)
+    overtime_hours: Mapped[float] = mapped_column(Float, default=0.0)
+    reason: Mapped[str] = mapped_column(String)
+    status: Mapped[str] = mapped_column(String, default="PROJECTED")
+    approved_by: Mapped[int | None] = mapped_column(ForeignKey("support_users.id"), nullable=True)
+    worker: Mapped[Worker] = relationship()
+    approver: Mapped[SupportUser | None] = relationship()

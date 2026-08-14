@@ -21,3 +21,25 @@ def test_expiration():
         with SessionLocal() as db:
             db.execute(update(SupportRequest).where(SupportRequest.id==created["id"]).values(deadline_at=utc_now()-timedelta(seconds=1))); db.commit()
         assert client.get(f"/api/requests/{created['id']}").json()["status"]=="EXPIRED"
+
+def test_station_assignment_prevents_double_booking():
+    with TestClient(app) as client:
+        workers=client.get("/api/workers").json()
+        stations=client.get("/api/stations").json()[:70]
+        active=client.get("/api/assignments").json()
+        used_workers={a["worker"]["id"] for a in active}; used_stations={a["station"]["id"] for a in active}
+        worker=next(w for w in workers if w["id"] not in used_workers)
+        station=next(s for s in stations if s["id"] not in used_stations)
+        created=client.post("/api/assignments",json={"worker_id":worker["id"],"station_id":station["id"],"assigned_by":1})
+        assert created.status_code==201
+        duplicate=client.post("/api/assignments",json={"worker_id":workers[-1]["id"],"station_id":station["id"],"assigned_by":1})
+        assert duplicate.status_code==409
+        assert client.post(f"/api/assignments/{created.json()['id']}/release").status_code==200
+
+def test_overtime_approval():
+    with TestClient(app) as client:
+        pending=next((o for o in client.get("/api/overtime").json() if o["status"]!="APPROVED"),None)
+        if pending:
+            approved=client.post(f"/api/overtime/{pending['id']}/approve",json={"user_id":4})
+            assert approved.status_code==200
+            assert approved.json()["status"]=="APPROVED"

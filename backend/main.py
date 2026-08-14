@@ -10,8 +10,8 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select, update, func
 from sqlalchemy.orm import Session, joinedload
 from .database import Base, engine, SessionLocal
-from .models import Station, Worker, BookJob, SupportUser, SupportRequest, utc_now
-from .schemas import ScanIn, AcceptIn
+from .models import Station, Worker, BookJob, SupportUser, SupportRequest, StationAssignment, OvertimeRecord, utc_now
+from .schemas import ScanIn, AcceptIn, AssignmentIn, OvertimeActionIn
 from .seed import seed
 
 class Hub:
@@ -32,6 +32,12 @@ def serialize(r):
 
 def query_request(db,id):
     return db.scalar(select(SupportRequest).where(SupportRequest.id==id).options(joinedload(SupportRequest.station),joinedload(SupportRequest.worker),joinedload(SupportRequest.book_job),joinedload(SupportRequest.assignee)))
+
+def serialize_assignment(a):
+    return {"id":a.id,"status":a.status,"assigned_at":a.assigned_at.isoformat()+"Z","station":{"id":a.station.id,"station_code":a.station.station_code,"aisle":a.station.aisle,"row":a.station.row,"scanner_number":a.station.scanner_number},"worker":{"id":a.worker.id,"name":a.worker.name,"employee_id":a.worker.employee_id},"assigned_by":{"id":a.assigner.id,"name":a.assigner.name}}
+
+def serialize_overtime(o):
+    return {"id":o.id,"worker":{"id":o.worker.id,"name":o.worker.name,"employee_id":o.worker.employee_id},"shift":o.shift,"regular_hours":o.regular_hours,"overtime_hours":o.overtime_hours,"reason":o.reason,"status":o.status,"approved_by":{"id":o.approver.id,"name":o.approver.name} if o.approver else None}
 
 def expire(db):
     changed=db.execute(update(SupportRequest).where(SupportRequest.status.in_(["PENDING","ASSIGNED","IN_PROGRESS"]),SupportRequest.deadline_at<=utc_now()).values(status="EXPIRED")).rowcount
@@ -73,7 +79,9 @@ async def scan(code:str,body:ScanIn,db:Session=Depends(get_db)):
     existing=db.scalar(select(SupportRequest).where(SupportRequest.station_id==s.id,SupportRequest.status.in_(["PENDING","ASSIGNED","IN_PROGRESS"])))
     if existing: return serialize(query_request(db,existing.id))
     # FUTURE INTEGRATION: An authorized scanner/book integration could provide real station, worker, job, and timing data here.
-    job=db.scalar(select(BookJob).where(BookJob.station_id==s.id).options(joinedload(BookJob.worker)))
+    assignment=db.scalar(select(StationAssignment).where(StationAssignment.station_id==s.id,StationAssignment.status=="ACTIVE").options(joinedload(StationAssignment.worker)))
+    job=db.scalar(select(BookJob).where(BookJob.worker_id==assignment.worker_id).options(joinedload(BookJob.worker))) if assignment else db.scalar(select(BookJob).where(BookJob.station_id==s.id).options(joinedload(BookJob.worker)))
+    if not job: raise HTTPException(409,"No worker or active job is associated with this station")
     issues={"A12-04":"Calibration","B07-02":"Blue Paper","C03-05":"Focus Check"}
     deadline=utc_now()+timedelta(minutes=5)
     r=SupportRequest(station_id=s.id,worker_id=job.worker_id,book_job_id=job.id,issue_type=body.issue_type or issues.get(code,"Scanner Issue"),deadline_at=deadline)
@@ -117,6 +125,50 @@ async def resolve(id:int,db:Session=Depends(get_db)):
 
 @app.get("/api/support-users")
 def users(db:Session=Depends(get_db)): return [{"id":u.id,"name":u.name,"role":u.role,"status":u.status} for u in db.scalars(select(SupportUser))]
+
+@app.get("/api/workers")
+def workers(db:Session=Depends(get_db)):
+    return [{"id":w.id,"name":w.name,"employee_id":w.employee_id,"active":w.active} for w in db.scalars(select(Worker).where(Worker.active==True).order_by(Worker.name))]
+
+@app.get("/api/assignments")
+def assignments(db:Session=Depends(get_db)):
+    rows=db.scalars(select(StationAssignment).where(StationAssignment.status=="ACTIVE").options(joinedload(StationAssignment.station),joinedload(StationAssignment.worker),joinedload(StationAssignment.assigner)).order_by(StationAssignment.assigned_at.desc())).unique()
+    return [serialize_assignment(a) for a in rows]
+
+@app.post("/api/assignments",status_code=201)
+async def assign_station(body:AssignmentIn,db:Session=Depends(get_db)):
+    station=db.get(Station,body.station_id); worker=db.get(Worker,body.worker_id); lead=db.get(SupportUser,body.assigned_by)
+    if not station or not station.active or station.id>70: raise HTTPException(400,"Choose one of the 70 assignable stations")
+    if not worker or not worker.active: raise HTTPException(404,"Active worker not found")
+    if not lead or lead.role not in ["TEAM_LEAD","SHIFT_LEAD","MANAGER"]: raise HTTPException(403,"A lead or manager must assign the station")
+    if db.scalar(select(StationAssignment.id).where(StationAssignment.station_id==station.id,StationAssignment.status=="ACTIVE")): raise HTTPException(409,"This station is already assigned")
+    if db.scalar(select(StationAssignment.id).where(StationAssignment.worker_id==worker.id,StationAssignment.status=="ACTIVE")): raise HTTPException(409,"This worker already has a station")
+    assignment=StationAssignment(station_id=station.id,worker_id=worker.id,assigned_by=lead.id)
+    db.add(assignment)
+    job=db.scalar(select(BookJob).where(BookJob.worker_id==worker.id))
+    if job: job.station_id=station.id
+    db.commit()
+    assignment=db.scalar(select(StationAssignment).where(StationAssignment.id==assignment.id).options(joinedload(StationAssignment.station),joinedload(StationAssignment.worker),joinedload(StationAssignment.assigner)))
+    data=serialize_assignment(assignment); await hub.broadcast({"type":"assignment_updated","assignment":data}); return data
+
+@app.post("/api/assignments/{id}/release")
+async def release_station(id:int,db:Session=Depends(get_db)):
+    changed=db.execute(update(StationAssignment).where(StationAssignment.id==id,StationAssignment.status=="ACTIVE").values(status="RELEASED")).rowcount
+    if not changed: raise HTTPException(409,"Assignment is no longer active")
+    db.commit(); await hub.broadcast({"type":"assignment_released","assignment_id":id}); return {"id":id,"status":"RELEASED"}
+
+@app.get("/api/overtime")
+def overtime(db:Session=Depends(get_db)):
+    rows=db.scalars(select(OvertimeRecord).options(joinedload(OvertimeRecord.worker),joinedload(OvertimeRecord.approver)).order_by(OvertimeRecord.id)).unique()
+    return [serialize_overtime(o) for o in rows]
+
+@app.post("/api/overtime/{id}/approve")
+async def approve_overtime(id:int,body:OvertimeActionIn,db:Session=Depends(get_db)):
+    lead=db.get(SupportUser,body.user_id)
+    if not lead or lead.role not in ["SHIFT_LEAD","MANAGER"]: raise HTTPException(403,"Only a shift lead or manager can approve overtime")
+    changed=db.execute(update(OvertimeRecord).where(OvertimeRecord.id==id,OvertimeRecord.status.in_(["PROJECTED","PENDING_APPROVAL"])).values(status="APPROVED",approved_by=lead.id)).rowcount
+    if not changed: raise HTTPException(409,"Overtime is already finalized")
+    db.commit(); record=db.scalar(select(OvertimeRecord).where(OvertimeRecord.id==id).options(joinedload(OvertimeRecord.worker),joinedload(OvertimeRecord.approver))); data=serialize_overtime(record); await hub.broadcast({"type":"overtime_updated","overtime":data}); return data
 
 @app.get("/api/analytics")
 def analytics(db:Session=Depends(get_db)):

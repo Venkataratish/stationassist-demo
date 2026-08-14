@@ -72,7 +72,13 @@ The free service filesystem is temporary, so demo requests may reset when the se
 10. Return to support and click **Mark resolved**.
 11. Show the station view reporting that the issue is resolved.
 
-The operational idea is simply: **scan → identify → alert → accept → assist → resolve**. Workers do not use a frontend screen. Only leads and managers use the support board; the scan comes from the existing station barcode scanner. The fake demo represents 100 stations, 100 station workers, and a small shift support group.
+The final dashboard has three separate workflows:
+
+1. **Help Requests:** scan → identify → alert → accept → assist → resolve.
+2. **Station Assignments:** arriving worker → select one of 70 shift stations → assign → release at shift end.
+3. **Overtime:** review projected demo hours → approve through a Shift Lead or Manager.
+
+Workers do not use a frontend screen. Leads and managers use the operations board; the help signal comes from the existing station barcode scanner. The fake demo represents 100 known workers/stations, with 70 stations available for shift allocation and a small support group.
 
 ## Database schema
 
@@ -81,6 +87,8 @@ The operational idea is simply: **scan → identify → alert → accept → ass
 - `BookJob`: fake book ID, station, worker, processing status, start and deadline timestamps.
 - `SupportUser`: fake name, role (`TEAM_LEAD`, `SHIFT_LEAD`, `MANAGER`) and availability.
 - `SupportRequest`: relationships, issue, lifecycle status, deadline, assignee, accepted and resolved timestamps.
+- `StationAssignment`: worker, station, assigning lead, assignment time, and active/released status.
+- `OvertimeRecord`: worker, shift, regular/overtime hours, reason, approval status, and approver.
 
 Request statuses are `PENDING`, `ASSIGNED`, `IN_PROGRESS`, `RESOLVED`, `EXPIRED`, and `CANCELLED`. Timers are calculated from persisted `deadline_at` values, so refreshing a browser does not reset them. Reading requests also marks unresolved requests past their deadline as `EXPIRED`.
 
@@ -98,6 +106,11 @@ Request statuses are `PENDING`, `ASSIGNED`, `IN_PROGRESS`, `RESOLVED`, `EXPIRED`
 | POST | `/api/requests/{id}/start` | Move assigned request in progress |
 | POST | `/api/requests/{id}/resolve` | Resolve request |
 | GET | `/api/support-users` | Demo support roster |
+| GET | `/api/workers` | List fake scanner workers |
+| GET/POST | `/api/assignments` | View or create station assignments |
+| POST | `/api/assignments/{id}/release` | Release a station assignment |
+| GET | `/api/overtime` | View fake overtime records |
+| POST | `/api/overtime/{id}/approve` | Approve demo overtime |
 | GET | `/api/analytics` | Demo metrics |
 | WS | `/ws/support` | Broadcast request creation and updates |
 
