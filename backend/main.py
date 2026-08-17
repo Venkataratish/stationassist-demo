@@ -11,7 +11,7 @@ from sqlalchemy import select, update, func
 from sqlalchemy.orm import Session, joinedload
 from .database import Base, engine, SessionLocal
 from .models import Station, Worker, BookJob, SupportUser, SupportRequest, StationAssignment, OvertimeRecord, DowntimeSlip, utc_now
-from .schemas import ScanIn, AcceptIn, AssignmentIn, OvertimeActionIn, DowntimeSlipIn
+from .schemas import ScanIn, AcceptIn, AssignmentIn, OvertimeActionIn, DowntimeSlipIn, LoginIn, CheckInIn
 from .seed import seed
 
 class Hub:
@@ -57,6 +57,21 @@ app.add_middleware(CORSMiddleware,allow_origins=["http://localhost:5173","http:/
 
 @app.get("/api/health")
 def health(): return {"status":"ok","mode":"DEMO"}
+
+@app.post("/api/auth/login")
+def login(body:LoginIn,db:Session=Depends(get_db)):
+    identifier=body.identifier.strip().upper()
+    if body.role=="employee":
+        worker=db.scalar(select(Worker).where(Worker.employee_id==identifier,Worker.active==True))
+        if not worker or body.pin!=f"{1000+worker.id:04d}": raise HTTPException(401,"Employee ID or demo PIN is incorrect")
+        return {"role":"employee","id":worker.id,"name":worker.name,"identifier":worker.employee_id}
+    if body.role=="admin":
+        try: user_id=int(identifier.removeprefix("LEAD-"))
+        except ValueError: raise HTTPException(401,"Lead ID or demo PIN is incorrect")
+        user=db.get(SupportUser,user_id)
+        if not user or body.pin!=f"{2000+user.id:04d}": raise HTTPException(401,"Lead ID or demo PIN is incorrect")
+        return {"role":"admin","id":user.id,"name":user.name,"identifier":f"LEAD-{user.id:03d}","title":user.role}
+    raise HTTPException(400,"Choose employee or admin login")
 
 @app.get("/api/stations")
 def stations(db:Session=Depends(get_db)):
@@ -141,7 +156,7 @@ def assignments(db:Session=Depends(get_db)):
 @app.post("/api/assignments",status_code=201)
 async def assign_station(body:AssignmentIn,db:Session=Depends(get_db)):
     station=db.get(Station,body.station_id); worker=db.get(Worker,body.worker_id); lead=db.get(SupportUser,body.assigned_by)
-    if not station or not station.active or station.id>70: raise HTTPException(400,"Choose one of the 70 assignable stations")
+    if not station or not station.active: raise HTTPException(400,"Choose one of the 100 active stations")
     if not worker or not worker.active: raise HTTPException(404,"Active worker not found")
     if not lead or lead.role not in ["TEAM_LEAD","SHIFT_LEAD","MANAGER"]: raise HTTPException(403,"A lead or manager must assign the station")
     if db.scalar(select(StationAssignment.id).where(StationAssignment.station_id==station.id,StationAssignment.status=="ACTIVE")): raise HTTPException(409,"This station is already assigned")
@@ -153,6 +168,23 @@ async def assign_station(body:AssignmentIn,db:Session=Depends(get_db)):
     db.commit()
     assignment=db.scalar(select(StationAssignment).where(StationAssignment.id==assignment.id).options(joinedload(StationAssignment.station),joinedload(StationAssignment.worker),joinedload(StationAssignment.assigner)))
     data=serialize_assignment(assignment); await hub.broadcast({"type":"assignment_updated","assignment":data}); return data
+
+@app.post("/api/check-in",status_code=201)
+async def employee_check_in(body:CheckInIn,db:Session=Depends(get_db)):
+    station=db.get(Station,body.station_id); worker=db.get(Worker,body.worker_id)
+    if not station or not station.active or not worker or not worker.active: raise HTTPException(404,"Worker or station not found")
+    occupied=db.scalar(select(StationAssignment).where(StationAssignment.station_id==station.id,StationAssignment.status=="ACTIVE"))
+    if occupied and occupied.worker_id!=worker.id: raise HTTPException(409,"This station is already occupied")
+    current=db.scalar(select(StationAssignment).where(StationAssignment.worker_id==worker.id,StationAssignment.status=="ACTIVE"))
+    if current and current.station_id==station.id: return serialize_assignment(db.scalar(select(StationAssignment).where(StationAssignment.id==current.id).options(joinedload(StationAssignment.station),joinedload(StationAssignment.worker),joinedload(StationAssignment.assigner))))
+    if current: current.status="RELEASED"
+    assignment=StationAssignment(station_id=station.id,worker_id=worker.id,assigned_by=1,status="ACTIVE")
+    db.add(assignment)
+    job=db.scalar(select(BookJob).where(BookJob.worker_id==worker.id))
+    if job: job.station_id=station.id
+    db.commit()
+    assignment=db.scalar(select(StationAssignment).where(StationAssignment.id==assignment.id).options(joinedload(StationAssignment.station),joinedload(StationAssignment.worker),joinedload(StationAssignment.assigner)))
+    data=serialize_assignment(assignment); await hub.broadcast({"type":"worker_checked_in","assignment":data,"books_required":True}); return data
 
 @app.post("/api/assignments/{id}/release")
 async def release_station(id:int,db:Session=Depends(get_db)):

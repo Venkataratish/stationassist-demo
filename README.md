@@ -72,13 +72,22 @@ The free service filesystem is temporary, so demo requests may reset when the se
 10. Return to support and click **Mark resolved**.
 11. Show the station view reporting that the issue is resolved.
 
-The final dashboard has three separate workflows:
+The final demo has employee and admin/lead login experiences plus five operational workflows:
 
-1. **Help Requests:** scan → identify → alert → accept → assist → resolve.
-2. **Station Assignments:** arriving worker → select one of 70 shift stations → assign → release at shift end.
-3. **Overtime:** review projected demo hours → approve through a Shift Lead or Manager.
+1. **Live Station Floor:** 100 stations with health, scanner type, occupancy, and book-delivery visibility.
+2. **Help Requests:** scan → identify → alert → accept → assist → resolve.
+3. **Station Assignments:** arriving worker → select one of 100 stations → assign → release at shift end.
+4. **Overtime:** review projected demo hours → approve through a Shift Lead or Manager.
+5. **Downtime Slips:** record the worker, automatic date, reasons, station notes, and daily history.
 
-Workers do not use a frontend screen. Leads and managers use the operations board; the help signal comes from the existing station barcode scanner. The fake demo represents 100 known workers/stations, with 70 stations available for shift allocation and a small support group.
+Employees may use the check-in screen at shift start or identify themselves by scanning their employee barcode at a station. Leads and managers use the operations board; subsequent help signals come from the existing station barcode scanner. The fake demo represents 100 workers and 100 stations: 20 small scanners and 80 large scanners.
+
+### Demo logins
+
+- Employee: `DEMO-001` / PIN `1001`
+- Admin/Lead: `LEAD-001` / PIN `2001`
+
+The prototype deliberately does not accept or store SSN digits. A production implementation should use company-approved SSO, badge authentication, or another identity-provider-controlled method.
 
 ## Database schema
 
@@ -96,6 +105,8 @@ Request statuses are `PENDING`, `ASSIGNED`, `IN_PROGRESS`, `RESOLVED`, `EXPIRED`
 
 | Method | Endpoint | Purpose |
 |---|---|---|
+| POST | `/api/auth/login` | Validate a fake employee or lead demo identity |
+| POST | `/api/check-in` | Check a worker into a station and notify leads that books are needed |
 | GET | `/api/stations` | List 100 demo stations |
 | GET | `/api/stations/{station_code}` | Get one station |
 | GET | `/api/stations/{station_code}/barcode` | Generate its QR PNG |
@@ -111,6 +122,7 @@ Request statuses are `PENDING`, `ASSIGNED`, `IN_PROGRESS`, `RESOLVED`, `EXPIRED`
 | POST | `/api/assignments/{id}/release` | Release a station assignment |
 | GET | `/api/overtime` | View fake overtime records |
 | POST | `/api/overtime/{id}/approve` | Approve demo overtime |
+| GET/POST | `/api/downtime-slips` | View or submit fake downtime slips |
 | GET | `/api/analytics` | Demo metrics |
 | WS | `/ws/support` | Broadcast request creation and updates |
 
@@ -128,7 +140,7 @@ With the backend environment active:
 python -m pytest -q
 ```
 
-The tests cover scan creation, successful acceptance, rejection of a second accept, resolution, and expiry.
+The tests cover scan creation, single-owner acceptance, resolution, expiry, station assignment, overtime, downtime slips, both login roles, and employee check-in.
 
 ## Files to understand first
 
@@ -145,4 +157,4 @@ The clearly marked `FUTURE INTEGRATION` point in `backend/main.py` is where a se
 
 ## Security considerations
 
-Everything is local and intentionally fake. There are no passwords, SSNs, credentials, API keys, real employee data, or production connections. The open support-user selector is deliberately a demo device, not authentication. Do not deploy this prototype as a production service without the controls described above.
+Everything is intentionally fake. There are no SSNs, real credentials, API keys, real employee data, or production connections. Demo PINs only illustrate the two-role journey and are not production authentication. Do not deploy this prototype as a production service without approved SSO, server-side sessions, authorization enforcement, encrypted secrets, audit logs, privacy review, and the other controls described above.

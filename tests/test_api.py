@@ -52,3 +52,16 @@ def test_downtime_slip_submission():
         slips=client.get("/api/downtime-slips")
         assert slips.status_code==200
         assert any(s["id"]==created.json()["id"] for s in slips.json())
+
+def test_role_login_and_employee_check_in():
+    with TestClient(app) as client:
+        employee=client.post("/api/auth/login",json={"role":"employee","identifier":"DEMO-010","pin":"1010"})
+        assert employee.status_code==200
+        admin=client.post("/api/auth/login",json={"role":"admin","identifier":"LEAD-001","pin":"2001"})
+        assert admin.status_code==200
+        assignments=client.get("/api/assignments").json()
+        used={a["station"]["id"] for a in assignments}
+        station=next(s for s in client.get("/api/stations").json() if s["id"] not in used)
+        check_in=client.post("/api/check-in",json={"worker_id":employee.json()["id"],"station_id":station["id"]})
+        assert check_in.status_code==201
+        assert check_in.json()["worker"]["id"]==employee.json()["id"]

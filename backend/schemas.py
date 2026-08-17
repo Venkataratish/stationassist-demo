@@ -20,3 +20,12 @@ class DowntimeSlipIn(BaseModel):
     slip_date: date
     reasons: list[str] = Field(min_length=1)
     notes: str = Field(default="", max_length=500)
+
+class LoginIn(BaseModel):
+    role: str
+    identifier: str = Field(min_length=3, max_length=50)
+    pin: str = Field(min_length=4, max_length=12)
+
+class CheckInIn(BaseModel):
+    worker_id: int
+    station_id: int
