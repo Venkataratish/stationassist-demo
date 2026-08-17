@@ -8,3 +8,22 @@
 @media(max-width:520px){
   .metricCards{grid-template-columns:1fr}
 }
+
+.attendancePanel{margin-top:12px;background:#fff;border:1px solid #dfe6eb;border-radius:11px;overflow:hidden}
+.attendanceHead{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:20px 22px;border-bottom:1px solid #e8edf1}
+.attendanceHead h3{font-size:15px;margin:5px 0 3px}
+.attendanceHead p{font-size:8px;color:#8290a2;margin:0}
+.attendanceHead>div:last-child{min-width:100px;padding:10px 14px;border-radius:8px;background:#eaf8f5;text-align:right}
+.attendanceHead>div:last-child small{display:block;font-size:7px;letter-spacing:.7px;color:#6d7d8f}
+.attendanceHead>div:last-child b{display:block;margin-top:3px;font-size:18px;color:#168e78}
+.attendanceTable{max-height:290px;overflow:auto}
+.attendanceRow{display:grid;grid-template-columns:1.25fr repeat(5,1fr);align-items:center;min-width:720px;padding:11px 22px;border-bottom:1px solid #edf1f3;color:#4f5f73;font-size:8.5px}
+.attendanceRow:last-child{border-bottom:0}
+.attendanceRow b{color:#1a2940}
+.attendanceRow strong{color:#168e78}
+.attendanceLabels{position:sticky;top:0;background:#f7f9fa;color:#8290a2;font-size:7px;letter-spacing:.55px;text-transform:uppercase;z-index:1}
+
+@media(max-width:800px){
+  .attendanceHead{align-items:flex-start}
+  .attendanceTable{overflow-x:auto}
+}

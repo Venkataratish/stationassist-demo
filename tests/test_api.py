@@ -76,9 +76,13 @@ def test_employee_metrics_are_personal_and_current():
         assert 0<data["quality_percent"]<=100
         assert len(data["trend"])==5
         assert "bad_books" in data
+        assert len(data["attendance"])==1
+        assert data["attendance"][0]["clock_in"]
+        assert data["attendance"][0]["system_logout"]
         weekly=client.get("/api/workers/1/metrics?period=week").json()
         assert weekly["period_label"]=="This week"
         assert weekly["pages_scanned"]>data["pages_scanned"]
+        assert len(weekly["attendance"])==5
         dated=client.get("/api/workers/1/metrics?period=date&selected_date=2026-08-01")
         assert dated.status_code==200
 

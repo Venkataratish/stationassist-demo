@@ -1,5 +1,5 @@
 from contextlib import asynccontextmanager
-from datetime import timedelta
+from datetime import date, timedelta
 from io import BytesIO
 from pathlib import Path
 import qrcode
@@ -160,8 +160,24 @@ def worker_metrics(id:int,period:str="today",selected_date:str|None=None,db:Sess
     base_pages=1180+(id*137)%920
     factor={"today":1,"yesterday":0.91,"week":5.4,"month":21.6,"date":0.84+(sum(ord(c) for c in (selected_date or ""))%25)/100}[period]
     pages=round(base_pages*factor); books=max(1,round((5+(id*3)%8)*factor)); bad_books=max(0,round(((id%3)+1)*factor/2.7)); quality=round(96.1+(id%7)*0.43-(0.2 if period=="month" else 0),1); idle=round((8+(id*7)%34)*factor); target=round(1800*factor)
+    today_date=utc_now().date()
+    try: chosen_date=date.fromisoformat(selected_date) if period=="date" and selected_date else today_date
+    except ValueError: raise HTTPException(400,"Choose a valid date")
+    def workdays(end:date,count:int):
+        days=[]; current=end
+        while len(days)<count:
+            if current.weekday()<5: days.append(current)
+            current-=timedelta(days=1)
+        return list(reversed(days))
+    dates=workdays(today_date,5 if period=="week" else 20) if period in {"week","month"} else [today_date-timedelta(days=1) if period=="yesterday" else chosen_date]
+    attendance=[]
+    for day in dates:
+        seed_value=day.toordinal()+id*7; clock_in=7*60+(seed_value%13); clock_out=15*60+30+(seed_value%19)
+        system_login=clock_in+4+(seed_value%5); system_logout=clock_out-3-(seed_value%4)
+        format_time=lambda minutes:f"{(minutes//60-1)%12+1}:{minutes%60:02d} {'AM' if minutes<720 else 'PM'}"
+        attendance.append({"date":day.isoformat(),"clock_in":format_time(clock_in),"clock_out":format_time(clock_out),"system_login":format_time(system_login),"system_logout":format_time(system_logout),"worked_hours":round((clock_out-clock_in-30)/60,2)})
     labels={"today":"Today","yesterday":"Yesterday","week":"This week","month":"This month","date":selected_date or "Selected date"}
-    return {"worker_id":worker.id,"shift":"Morning","period":period,"period_label":labels[period],"pages_scanned":pages,"books_completed":books,"bad_books":bad_books,"quality_percent":min(99.6,quality),"idle_minutes":idle,"target_pages":target,"target_percent":round(min(100,pages/target*100),1),"updated_at":utc_now().isoformat()+"Z","trend":[max(0,round(pages*x)) for x in (0.53,0.67,0.78,0.9,1)]}
+    return {"worker_id":worker.id,"shift":"Morning","period":period,"period_label":labels[period],"pages_scanned":pages,"books_completed":books,"bad_books":bad_books,"quality_percent":min(99.6,quality),"idle_minutes":idle,"target_pages":target,"target_percent":round(min(100,pages/target*100),1),"updated_at":utc_now().isoformat()+"Z","trend":[max(0,round(pages*x)) for x in (0.53,0.67,0.78,0.9,1)],"attendance":attendance}
 
 @app.get("/api/assignments")
 def assignments(db:Session=Depends(get_db)):
