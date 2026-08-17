@@ -1,0 +1,22 @@
+.supportBrand{display:flex;align-items:center;gap:12px}
+.supportBrand img{width:54px;height:38px;object-fit:contain;border-radius:5px}
+.supportBrand b{font-size:18px;letter-spacing:-.4px}
+.supportBrand em{font-style:normal;color:#43d0b4}
+.floorStatusStrip .hasFloorIssue b{color:#8b4a2f}
+.compactLegend .issue{background:#8b4a2f}
+.floorStation{height:72px;padding:8px 4px;border-radius:9px}
+.floorStation b{font-size:12px}
+.floorStation small{font-size:6px;letter-spacing:.5px;margin-top:4px}
+.floorStation>i{right:6px;top:6px;width:8px;height:8px}
+.floorStation em{left:5px;bottom:5px;width:18px;height:18px;border-radius:5px;font-size:6px}
+.floorStation.issueUnit{background:#f6e7df;border-color:#8b4a2f;color:#5b2c1e;box-shadow:inset 0 -4px #8b4a2f;animation:issueBrownBlink 1.15s ease-in-out infinite}
+.floorStation.issueUnit>i{background:#8b4a2f;box-shadow:0 0 0 4px #8b4a2f24}
+.floorStation.issueUnit small{color:#7b3d29;font-weight:800}
+
+@keyframes issueBrownBlink{
+  0%,100%{background:#f6e7df;border-color:#8b4a2f;box-shadow:inset 0 -4px #8b4a2f,0 0 0 0 #8b4a2f00}
+  50%{background:#dfc0ad;border-color:#6f351f;box-shadow:inset 0 -4px #6f351f,0 0 0 5px #8b4a2f20}
+}
+
+@media(max-width:1000px){.floorStation{height:64px}}
+@media(prefers-reduced-motion:reduce){.floorStation.issueUnit{animation:none;background:#dfc0ad;border-color:#6f351f}}
