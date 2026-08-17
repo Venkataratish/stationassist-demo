@@ -148,6 +148,18 @@ def users(db:Session=Depends(get_db)): return [{"id":u.id,"name":u.name,"role":u
 def workers(db:Session=Depends(get_db)):
     return [{"id":w.id,"name":w.name,"employee_id":w.employee_id,"active":w.active} for w in db.scalars(select(Worker).where(Worker.active==True).order_by(Worker.name))]
 
+@app.get("/api/workers/{id}/metrics")
+def worker_metrics(id:int,db:Session=Depends(get_db)):
+    worker=db.get(Worker,id)
+    if not worker or not worker.active: raise HTTPException(404,"Active worker not found")
+    # Deterministic fake shift data for the employer demo. Replace only through an approved production integration.
+    pages=1180+(id*137)%920
+    books=5+(id*3)%8
+    quality=round(96.1+(id%7)*0.43,1)
+    idle=8+(id*7)%34
+    target=1800
+    return {"worker_id":worker.id,"shift":"Morning","pages_scanned":pages,"books_completed":books,"quality_percent":min(99.6,quality),"idle_minutes":idle,"target_pages":target,"target_percent":round(min(100,pages/target*100),1),"updated_at":utc_now().isoformat()+"Z","trend":[max(0,pages-620),max(0,pages-440),max(0,pages-285),max(0,pages-130),pages]}
+
 @app.get("/api/assignments")
 def assignments(db:Session=Depends(get_db)):
     rows=db.scalars(select(StationAssignment).where(StationAssignment.status=="ACTIVE").options(joinedload(StationAssignment.station),joinedload(StationAssignment.worker),joinedload(StationAssignment.assigner)).order_by(StationAssignment.assigned_at.desc())).unique()

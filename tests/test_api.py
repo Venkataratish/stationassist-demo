@@ -65,3 +65,13 @@ def test_role_login_and_employee_check_in():
         check_in=client.post("/api/check-in",json={"worker_id":employee.json()["id"],"station_id":station["id"]})
         assert check_in.status_code==201
         assert check_in.json()["worker"]["id"]==employee.json()["id"]
+
+def test_employee_metrics_are_personal_and_current():
+    with TestClient(app) as client:
+        metrics=client.get("/api/workers/1/metrics")
+        assert metrics.status_code==200
+        data=metrics.json()
+        assert data["worker_id"]==1
+        assert data["pages_scanned"]>0
+        assert 0<data["quality_percent"]<=100
+        assert len(data["trend"])==5

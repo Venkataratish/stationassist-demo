@@ -80,7 +80,7 @@ The final demo has employee and admin/lead login experiences plus five operation
 4. **Overtime:** review projected demo hours → approve through a Shift Lead or Manager.
 5. **Downtime Slips:** record the worker, automatic date, reasons, station notes, and daily history.
 
-Employees may use the check-in screen at shift start or identify themselves by scanning their employee barcode at a station. Leads and managers use the operations board; subsequent help signals come from the existing station barcode scanner. The fake demo represents 100 workers and 100 stations: 20 small scanners and 80 large scanners.
+Employees use one personal shift dashboard for station check-in and simulated current metrics: pages scanned, books completed, quality score, idle minutes, and target progress. This helps demonstrate how workers could check their own performance without leaving the station to ask a lead. Leads and managers use the operations board; subsequent help signals come from the existing station barcode scanner. The fake demo represents 100 workers and 100 stations: 20 small scanners and 80 large scanners.
 
 ### Demo logins
 
@@ -118,6 +118,7 @@ Request statuses are `PENDING`, `ASSIGNED`, `IN_PROGRESS`, `RESOLVED`, `EXPIRED`
 | POST | `/api/requests/{id}/resolve` | Resolve request |
 | GET | `/api/support-users` | Demo support roster |
 | GET | `/api/workers` | List fake scanner workers |
+| GET | `/api/workers/{id}/metrics` | Return deterministic fake personal shift metrics |
 | GET/POST | `/api/assignments` | View or create station assignments |
 | POST | `/api/assignments/{id}/release` | Release a station assignment |
 | GET | `/api/overtime` | View fake overtime records |
