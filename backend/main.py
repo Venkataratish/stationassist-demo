@@ -242,7 +242,7 @@ def downtime_slips(db:Session=Depends(get_db)):
 
 @app.post("/api/downtime-slips",status_code=201)
 async def create_downtime_slip(body:DowntimeSlipIn,db:Session=Depends(get_db)):
-    allowed={"Station change","Blue paper issue","Meeting","Waiting for books","Equipment issue","End of shift","Other"}
+    allowed={"No downtime","Lead help","Meetings","Aborted books","Unscannables","Waiting for books","Station issue","Coupon","Station change","Blue paper issue","Meeting","Equipment issue","End of shift","Other"}
     reasons=list(dict.fromkeys(body.reasons))
     if any(reason not in allowed for reason in reasons): raise HTTPException(400,"Choose a valid downtime reason")
     slip=DowntimeSlip(worker_name=body.worker_name.strip(),slip_date=body.slip_date,reasons="|".join(reasons),notes=body.notes.strip())

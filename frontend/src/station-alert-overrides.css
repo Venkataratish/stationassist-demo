@@ -20,3 +20,4 @@
 
 @media(max-width:1000px){.floorStation{height:64px}}
 @media(prefers-reduced-motion:reduce){.floorStation.issueUnit{animation:none;background:#dfc0ad;border-color:#6f351f}}
+.dailyBookSlip .noDowntime input,.dailyBookSlip .minuteGrid input,.dailyBookSlip .slipCheck input{position:absolute;opacity:0;width:1px!important;height:1px!important;margin:0!important;padding:0!important}
