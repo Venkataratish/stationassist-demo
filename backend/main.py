@@ -152,16 +152,16 @@ def workers(db:Session=Depends(get_db)):
     return [{"id":w.id,"name":w.name,"employee_id":w.employee_id,"active":w.active} for w in db.scalars(select(Worker).where(Worker.active==True).order_by(Worker.name))]
 
 @app.get("/api/workers/{id}/metrics")
-def worker_metrics(id:int,db:Session=Depends(get_db)):
+def worker_metrics(id:int,period:str="today",selected_date:str|None=None,db:Session=Depends(get_db)):
     worker=db.get(Worker,id)
     if not worker or not worker.active: raise HTTPException(404,"Active worker not found")
     # Deterministic fake shift data for the employer demo. Replace only through an approved production integration.
-    pages=1180+(id*137)%920
-    books=5+(id*3)%8
-    quality=round(96.1+(id%7)*0.43,1)
-    idle=8+(id*7)%34
-    target=1800
-    return {"worker_id":worker.id,"shift":"Morning","pages_scanned":pages,"books_completed":books,"quality_percent":min(99.6,quality),"idle_minutes":idle,"target_pages":target,"target_percent":round(min(100,pages/target*100),1),"updated_at":utc_now().isoformat()+"Z","trend":[max(0,pages-620),max(0,pages-440),max(0,pages-285),max(0,pages-130),pages]}
+    if period not in {"today","yesterday","week","month","date"}: raise HTTPException(400,"Choose a valid metrics period")
+    base_pages=1180+(id*137)%920
+    factor={"today":1,"yesterday":0.91,"week":5.4,"month":21.6,"date":0.84+(sum(ord(c) for c in (selected_date or ""))%25)/100}[period]
+    pages=round(base_pages*factor); books=max(1,round((5+(id*3)%8)*factor)); bad_books=max(0,round(((id%3)+1)*factor/2.7)); quality=round(96.1+(id%7)*0.43-(0.2 if period=="month" else 0),1); idle=round((8+(id*7)%34)*factor); target=round(1800*factor)
+    labels={"today":"Today","yesterday":"Yesterday","week":"This week","month":"This month","date":selected_date or "Selected date"}
+    return {"worker_id":worker.id,"shift":"Morning","period":period,"period_label":labels[period],"pages_scanned":pages,"books_completed":books,"bad_books":bad_books,"quality_percent":min(99.6,quality),"idle_minutes":idle,"target_pages":target,"target_percent":round(min(100,pages/target*100),1),"updated_at":utc_now().isoformat()+"Z","trend":[max(0,round(pages*x)) for x in (0.53,0.67,0.78,0.9,1)]}
 
 @app.get("/api/assignments")
 def assignments(db:Session=Depends(get_db)):
