@@ -84,10 +84,10 @@ Employees use one personal shift dashboard for station check-in and simulated cu
 
 ### Demo logins
 
-- Employee: `DEMO-001` / PIN `1001`
+- Employee: last four badge digits `1001`
 - Admin/Lead: `LEAD-001` / PIN `2001`
 
-The prototype deliberately does not accept or store SSN digits. A production implementation should use company-approved SSO, badge authentication, or another identity-provider-controlled method.
+The prototype deliberately does not accept or store SSN digits. The single employee field represents the last four digits of a company-issued badge code. A production implementation should use company-approved SSO, full badge authentication, or another identity-provider-controlled method.
 
 ## Database schema
 

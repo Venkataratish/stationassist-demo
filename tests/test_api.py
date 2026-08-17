@@ -75,3 +75,9 @@ def test_employee_metrics_are_personal_and_current():
         assert data["pages_scanned"]>0
         assert 0<data["quality_percent"]<=100
         assert len(data["trend"])==5
+
+def test_employee_can_login_with_four_digit_badge_code():
+    with TestClient(app) as client:
+        login=client.post("/api/auth/login",json={"role":"employee","identifier":"1001","pin":"1001"})
+        assert login.status_code==200
+        assert login.json()["identifier"]=="DEMO-001"

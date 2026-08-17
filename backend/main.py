@@ -62,8 +62,11 @@ def health(): return {"status":"ok","mode":"DEMO"}
 def login(body:LoginIn,db:Session=Depends(get_db)):
     identifier=body.identifier.strip().upper()
     if body.role=="employee":
-        worker=db.scalar(select(Worker).where(Worker.employee_id==identifier,Worker.active==True))
-        if not worker or body.pin!=f"{1000+worker.id:04d}": raise HTTPException(401,"Employee ID or demo PIN is incorrect")
+        if identifier.isdigit() and len(identifier)==4:
+            worker=db.get(Worker,int(identifier)-1000)
+        else:
+            worker=db.scalar(select(Worker).where(Worker.employee_id==identifier,Worker.active==True))
+        if not worker or not worker.active or body.pin!=f"{1000+worker.id:04d}": raise HTTPException(401,"Badge code is incorrect")
         return {"role":"employee","id":worker.id,"name":worker.name,"identifier":worker.employee_id}
     if body.role=="admin":
         try: user_id=int(identifier.removeprefix("LEAD-"))
